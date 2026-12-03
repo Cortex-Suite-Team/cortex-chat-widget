@@ -2,7 +2,7 @@
   "name": "@cortex-suite/chat-widget",
   "version": "0.1.1",
   "description": "Cortex Chat Widget — embeddable end-user chat UI for Cortex Digital Workers",
-  "license": "MIT",
+  "license": "Elastic-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Cortex-Suite-Team/cortex-chat-widget.git"
