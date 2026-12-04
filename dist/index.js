@@ -1,4 +1,4 @@
-/* cortex-chat-widget build: sdk=1.1.22 */
+/* cortex-chat-widget build: sdk=1.1.23 */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -175,12 +175,16 @@ function trimTrailingSlashes(value) {
   }
   return value.slice(0, end);
 }
-async function exchangeApiKey(apiKey, fetchFn, authBaseUrl = DEFAULT_AUTH_URL, workerRef, frontendUuid) {
+async function exchangeApiKey(apiKey, fetchFn, authBaseUrl = DEFAULT_AUTH_URL, workerRef, frontendUuid, credentials) {
   const bodyPayload = {};
   if (workerRef)
     bodyPayload["worker_ref"] = workerRef;
   if (frontendUuid)
     bodyPayload["frontend_uuid"] = frontendUuid;
+  if (credentials) {
+    bodyPayload["login"] = credentials.login;
+    bodyPayload["password"] = credentials.password;
+  }
   const requestInit = {
     method: "POST",
     headers: {
@@ -376,10 +380,18 @@ function createTransport(WS, connectTimeoutMs, _isDebugEnabled = () => false) {
         throw makeError("file_transfer_interrupted", "Connection closed before binary send");
       await sendWithTimeout(() => socket.send(data), Math.max(1, deadline - Date.now()));
     },
-    close(code2 = 1e3, reason = "disconnect") {
+    close(code2 = 1e3, reason = "disconnect", silent = false) {
       const socket = ws;
       ws = null;
       connectionGeneration++;
+      if (socket && silent) {
+        socket.onmessage = () => {
+        };
+        socket.onclose = () => {
+        };
+        socket.onerror = () => {
+        };
+      }
       socket?.close(code2, reason);
     }
   };
@@ -901,17 +913,6 @@ function createSession(callbacks) {
     },
     async sendChatMessage(content, attachments, meta) {
       return send(buildEnvelope("chat::message", buildMessagePayload(content, attachments, meta)));
-    },
-    sendSystemLogin(login, password) {
-      const envelope = {
-        type: "system::login",
-        schema: SCHEMA_VERSION,
-        payload: { login, password },
-        ts: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      if (_tenantId)
-        envelope["tenant_id"] = _tenantId;
-      return send(envelope);
     },
     sendEscalationReply(escalationId, waitToken, action, content, meta) {
       return send(buildEnvelope("escalation::reply", buildEscalationReplyPayload(escalationId, waitToken, action, content, meta)));
@@ -1489,6 +1490,7 @@ var CortexClient = class {
     this._sessionOpenWaiter = null;
     this._sessionOpenTimer = null;
     this._suppressNextReconnect = false;
+    this._loginInFlight = false;
     this._liveness = null;
     this._tokenRefreshTimer = null;
     this._pendingDelayCancels = /* @__PURE__ */ new Set();
@@ -1603,8 +1605,39 @@ var CortexClient = class {
     await this._session.sendChatMessage(options.content, options.attachments, options.meta);
     debugLog(this._debugEnabled, "[sdk] CortexClient.sendMessage done");
   }
+  /**
+   * Sign in to a login_required worker over HTTPS (/auth/token); credentials never use the WebSocket.
+   * Dispatches system::auth accepted/denied locally, then opens the authenticated session.
+   */
   async sendLogin(credentials) {
-    await this._session.sendSystemLogin(credentials.login, credentials.password);
+    const preAuthRefreshToken = this._refreshToken;
+    if (!this._authRequired || this._session.sessionId || !preAuthRefreshToken || this._loginInFlight) {
+      throw makeError("invalid_state", "Sign-in is only valid while the worker requires it");
+    }
+    this._loginInFlight = true;
+    try {
+      let response;
+      try {
+        response = await exchangeApiKey(this._options.apiKey, this._platform.fetchFn, this._options.authUrl, this._options.workerRef, ensureFrontendUuid(), credentials);
+      } catch (error2) {
+        if (!this._isCurrentPreAuth(preAuthRefreshToken))
+          throw error2;
+        this._dispatchLocalAuth("denied");
+        if (error2.code === "access_denied")
+          return;
+        throw error2;
+      }
+      if (!this._isCurrentPreAuth(preAuthRefreshToken)) {
+        throw makeError("invalid_state", "Sign-in was superseded by a new connection");
+      }
+      if (response.auth_required === true || !asRecord2(response.runtime_bootstrap)) {
+        this._dispatchLocalAuth("denied");
+        throw makeError("transport_protocol_violation", "Sign-in did not return a runtime bootstrap");
+      }
+      await this._openAuthenticatedSession(response);
+    } finally {
+      this._loginInFlight = false;
+    }
   }
   setDebugLoggingEnabled(enabled) {
     this._debugEnabled = enabled || readSdkDebugFlag();
@@ -1715,6 +1748,38 @@ var CortexClient = class {
     this._startLiveness();
     this._scheduleTokenRefresh();
   }
+  _isCurrentPreAuth(preAuthRefreshToken) {
+    return !this._disconnectRequested && this._authRequired && !this._session.sessionId && this._refreshToken === preAuthRefreshToken;
+  }
+  _dispatchLocalAuth(state) {
+    this._dispatchMessage({ type: "system::auth", schema: "1.0", payload: { state }, ts: (/* @__PURE__ */ new Date()).toISOString() });
+  }
+  async _openAuthenticatedSession(response) {
+    this._stopBackgroundActivity();
+    this._accessToken = response.access_token;
+    this._refreshToken = response.refresh_token;
+    this._wsUrl = response.ws_url;
+    this._cpApiUrl = normalizeOptionalBaseUrl(response.cp_api_url) ?? this._cpApiUrl;
+    this._authRequired = false;
+    this._fileTransfers.abortAll();
+    this._transport.close(1e3, "reauthenticated", true);
+    this._channelState = "CLOSED";
+    this._dispatchLocalAuth("accepted");
+    this._bootstrapMeta = asRecord2(asRecord2(response.runtime_bootstrap.trigger_payload)?.meta);
+    this._sessionMeta = this._bootstrapMeta;
+    try {
+      await this._openChannel();
+      this._session.setTransport(this._transport, this._options.sendTimeout);
+      const openWaiter = this._createSessionOpenWaiter();
+      await this._session.sendInit(response.runtime_bootstrap);
+      await openWaiter;
+    } catch (error2) {
+      this._cleanupFailedConnect();
+      throw error2;
+    }
+    this._startLiveness();
+    this._scheduleTokenRefresh();
+  }
   async _openChannel() {
     if (!this._wsUrl || !this._accessToken)
       throw new Error("Auth not completed");
@@ -1816,15 +1881,6 @@ var CortexClient = class {
       this._liveness?.handlePong(msg.payload["heartbeat_id"]);
       return;
     }
-    if (msg.type === "system::auth" && msg.payload["state"] === "accepted") {
-      const p = msg.payload;
-      if (typeof p["access_token"] === "string" && p["access_token"]) {
-        this._accessToken = p["access_token"];
-      }
-      if (typeof p["refresh_token"] === "string" && p["refresh_token"]) {
-        this._refreshToken = p["refresh_token"];
-      }
-    }
     if (msg.type === "system::opened") {
       const sessionContext = extractSessionContext(msg);
       this._sessionContext = sessionContext;
@@ -1896,10 +1952,13 @@ var CortexClient = class {
     }
   }
   async _maybeRefreshToken() {
-    if (!this._refreshToken)
+    const refreshToken = this._refreshToken;
+    if (!refreshToken)
       throw makeError("auth_refresh_failed", "No refresh token");
     if (!this._accessToken || isTokenExpiringSoon(this._accessToken)) {
-      this._accessToken = await refreshAccessToken(this._refreshToken, this._platform.fetchFn, this._options.authUrl);
+      const accessToken = await refreshAccessToken(refreshToken, this._platform.fetchFn, this._options.authUrl);
+      if (this._refreshToken === refreshToken)
+        this._accessToken = accessToken;
     }
   }
   _scheduleTokenRefresh() {
@@ -1907,9 +1966,12 @@ var CortexClient = class {
     if (!this._accessToken)
       return;
     this._tokenRefreshTimer = setInterval(async () => {
-      if (this._accessToken && isTokenExpiringSoon(this._accessToken) && this._refreshToken) {
+      const refreshToken = this._refreshToken;
+      if (this._accessToken && isTokenExpiringSoon(this._accessToken) && refreshToken) {
         try {
-          this._accessToken = await refreshAccessToken(this._refreshToken, this._platform.fetchFn, this._options.authUrl);
+          const accessToken = await refreshAccessToken(refreshToken, this._platform.fetchFn, this._options.authUrl);
+          if (this._refreshToken === refreshToken)
+            this._accessToken = accessToken;
         } catch {
         }
       }

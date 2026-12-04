@@ -1,6 +1,6 @@
 {
   "name": "@cortex-suite/chat-widget",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Cortex Chat Widget — embeddable end-user chat UI for Cortex Digital Workers",
   "license": "Elastic-2.0",
   "repository": {
@@ -44,7 +44,7 @@
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js"
   },
   "dependencies": {
-    "@cortex-suite/sdk": "1.1.22",
+    "@cortex-suite/sdk": "1.1.23",
     "@cortex-suite/sdk-ui": "0.1.1"
   },
   "devDependencies": {
