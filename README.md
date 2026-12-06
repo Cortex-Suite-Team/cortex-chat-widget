@@ -30,7 +30,7 @@ npm install @cortex-suite/chat-widget
 
 ### Human Assistance capability gate (S22)
 
-Release `0.1.3` pins `@cortex-suite/sdk@1.1.24` and `@cortex-suite/sdk-ui@0.1.1`,
+Release `0.1.3` pins `@cortex-suite/sdk@1.1.24` and `@cortex-suite/sdk-ui@0.1.2`,
 including the native HA responder and `createHumanAssistanceController` APIs.
 HA transport and UI behavior are qualified with the versioned client packages;
 validating a real deployed Runtime remains a separate integration gate.
@@ -162,7 +162,7 @@ This package is not the Control Plane operator cockpit.
 
 Run development commands from the repository root. Do not rely on machine-specific checkout paths.
 
-The published package uses the exact versioned dependency `@cortex-suite/sdk-ui@0.1.1`.
+The package uses the exact versioned dependency `@cortex-suite/sdk-ui@0.1.2`.
 After that version is available from the configured npm registry, use the standard workflow:
 
 ```bash

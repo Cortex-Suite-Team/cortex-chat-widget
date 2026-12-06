@@ -61,8 +61,8 @@ try {
     join(consumerRoot, 'node_modules', '@cortex-suite', 'chat-widget', 'package.json'),
     'utf8',
   ));
-  if (installedWidget.dependencies?.['@cortex-suite/sdk-ui'] !== '0.1.1') {
-    throw new Error('Installed widget does not declare @cortex-suite/sdk-ui@0.1.1');
+  if (installedWidget.dependencies?.['@cortex-suite/sdk-ui'] !== '0.1.2') {
+    throw new Error('Installed widget does not declare @cortex-suite/sdk-ui@0.1.2');
   }
   if (installedWidget.dependencies?.['@cortex-suite/sdk'] !== '1.1.24') {
     throw new Error('Installed widget does not declare @cortex-suite/sdk@1.1.24');
@@ -71,7 +71,7 @@ try {
     join(consumerRoot, 'node_modules', '@cortex-suite', 'chat-widget', 'dist', 'build-info.json'),
     'utf8',
   ));
-  if (buildInfo.sdkUi?.source !== 'npm:@cortex-suite/sdk-ui@0.1.1') {
+  if (buildInfo.sdkUi?.source !== 'npm:@cortex-suite/sdk-ui@0.1.2') {
     throw new Error(`Unexpected sdk-ui build source: ${buildInfo.sdkUi?.source}`);
   }
   if (buildInfo.sdk?.source !== 'npm:@cortex-suite/sdk@1.1.24') {

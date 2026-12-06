@@ -45,7 +45,7 @@
   },
   "dependencies": {
     "@cortex-suite/sdk": "1.1.24",
-    "@cortex-suite/sdk-ui": "0.1.1"
+    "@cortex-suite/sdk-ui": "0.1.2"
   },
   "devDependencies": {
     "@types/jest": "^29.5.12",
