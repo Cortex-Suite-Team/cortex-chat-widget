@@ -1,4 +1,4 @@
-/* cortex-chat-widget build: sdk=1.1.23 */
+/* cortex-chat-widget build: sdk=1.1.24 */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -6,7 +6,7 @@ var __export = (target, all) => {
 };
 
 // node_modules/@cortex-suite/sdk/dist/browser/generated/constants.js
-var DEFAULT_AUTH_URL = "https://cortexsuite.app";
+var DEFAULT_AUTH_URL = "https://console.cortexsuite.app";
 var AUTH_TOKEN_PATH = "/auth/token";
 var AUTH_REFRESH_PATH = "/auth/refresh";
 var WS_SUBPROTOCOL = "cortex-sdk.v1";

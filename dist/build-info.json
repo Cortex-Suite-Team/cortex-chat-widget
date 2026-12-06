@@ -2,9 +2,9 @@
   "widgetEntry": "dist/index.js",
   "sdk": {
     "name": "@cortex-suite/sdk",
-    "version": "1.1.23",
+    "version": "1.1.24",
     "browserEntry": "@cortex-suite/sdk/browser",
-    "source": "npm:@cortex-suite/sdk@1.1.23"
+    "source": "npm:@cortex-suite/sdk@1.1.24"
   },
   "sdkUi": {
     "name": "@cortex-suite/sdk-ui",
